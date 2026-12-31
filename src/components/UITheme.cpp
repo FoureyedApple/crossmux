@@ -22,6 +22,7 @@
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
+#include "components/themes/simple/SimpleHomeTheme.h"
 
 // The registered families keep these stable addresses across theme changes.
 #ifdef CROSSMUX_UI_PROFILE_HIGH_DPI
@@ -120,6 +121,11 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       LOG_DBG("UI", "Using INX theme");
       nextTheme = makeUniqueNoThrow<InxTheme>();
       nextMetrics = &InxMetrics::values;
+      break;
+    case CrossPointSettings::UI_THEME::SIMPLE_HOME:
+      LOG_DBG("UI", "Using Simple Home theme");
+      nextTheme = makeUniqueNoThrow<SimpleHomeTheme>();
+      nextMetrics = &SimpleHomeMetrics::values;
       break;
     default:
       LOG_ERR("UI", "Unknown theme %d, falling back to Classic", static_cast<int>(type));

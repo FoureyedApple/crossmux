@@ -61,6 +61,10 @@ constexpr HomeMenuItem indexToMenuItem(int index, bool hasPlugins, bool carousel
   return entry == nullptr ? HomeMenuItem::NONE : entry->item;
 }
 
+bool isSimpleHomeTheme() {
+  return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::SIMPLE_HOME;
+}
+
 constexpr int menuItemToIndex(HomeMenuItem item, bool hasPlugins, bool carousel) {
   if (item == HomeMenuItem::OPDS_BROWSER) item = HomeMenuItem::FILE_TRANSFER;
   const int count = hasPlugins ? kHomeMenuItemCount : kHomeMenuItemCount - 1;
@@ -238,7 +242,8 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
   bool showingLoading = false;
   Rect popupRect;
   const bool useFullCover =
-      static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA_CAROUSEL;
+      static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA_CAROUSEL ||
+      isSimpleHomeTheme();
 
   const int pixelHeight = renderer.toNativeUiLength(coverHeight);
   int progress = 0;
@@ -349,8 +354,10 @@ void HomeActivity::onEnter() {
   const auto base = static_cast<int>(recentBooks.size());
   const bool isCarousel =
       static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA_CAROUSEL;
-  selectorIndex =
-      initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, hasPlugins, isCarousel);
+  selectorIndex = isSimpleHomeTheme() ? 0
+                                      : (initialMenuItem == HomeMenuItem::NONE
+                                             ? 0
+                                             : base + menuItemToIndex(initialMenuItem, hasPlugins, isCarousel));
   lastCarouselBookIndex = 0;
 
   // Trigger first update
@@ -454,6 +461,71 @@ void HomeActivity::loop() {
         break;
     }
   };
+
+  if (isSimpleHomeTheme()) {
+    // Side page buttons cycle the recent books shown in the big cover.
+    if (bookCount > 1 && mappedInput.wasPressed(MappedInputManager::Button::Down)) {
+      selectorIndex = ButtonNavigator::nextIndex(selectorIndex, bookCount);
+      requestUpdate();
+      return;
+    }
+    if (bookCount > 1 && mappedInput.wasPressed(MappedInputManager::Button::Up)) {
+      selectorIndex = ButtonNavigator::previousIndex(selectorIndex, bookCount);
+      requestUpdate();
+      return;
+    }
+    // The four front buttons act directly, left to right: Library /
+    // Continue reading / File transfer / Settings. Logical roles are
+    // user-remappable, so resolve each role to its physical position
+    // (frontButton* holds the hardware index, 0 = leftmost).
+    const auto activateCell = [this](int cell) {
+      switch (cell) {
+        case 0:
+          onLibraryOpen();
+          break;
+        case 1:
+          if (!recentBooks.empty()) {
+            onRecentBookSelected(
+                recentBooks[std::clamp(selectorIndex, 0, static_cast<int>(recentBooks.size()) - 1)].path);
+          } else {
+            onLibraryOpen();
+          }
+          break;
+        case 2:
+          onFileTransferOpen();
+          break;
+        default:
+          onSettingsOpen();
+          break;
+      }
+    };
+    struct FrontRole {
+      MappedInputManager::Button button;
+      uint8_t hardwareIndex;
+    };
+    const FrontRole frontRoles[] = {{MappedInputManager::Button::Back, SETTINGS.frontButtonBack},
+                                    {MappedInputManager::Button::Confirm, SETTINGS.frontButtonConfirm},
+                                    {MappedInputManager::Button::Left, SETTINGS.frontButtonLeft},
+                                    {MappedInputManager::Button::Right, SETTINGS.frontButtonRight}};
+    for (const FrontRole& role : frontRoles) {
+      if (mappedInput.wasReleased(role.button)) {
+        activateCell(role.hardwareIndex);
+        return;
+      }
+    }
+    // Touch (where present): tap a bottom cell, or the cover to continue.
+    int tapX = 0;
+    int tapY = 0;
+    if (mappedInput.wasScreenTapped(tapX, tapY)) {
+      const int menuTop = renderer.getScreenHeight() - 104;
+      if (tapY >= menuTop) {
+        activateCell(std::clamp(tapX * 4 / renderer.getScreenWidth(), 0, 3));
+      } else if (!recentBooks.empty()) {
+        activateCell(1);
+      }
+    }
+    return;
+  }
 
   if (isCarousel) {
     const bool coversFocused = selectorIndex < bookCount;
@@ -697,6 +769,39 @@ void HomeActivity::loop() {
   }
 }
 
+void HomeActivity::renderSimpleHome() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto pageWidth = renderer.getScreenWidth();
+  const auto pageHeight = renderer.getScreenHeight();
+  renderer.clearScreen();
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding}, nullptr,
+                 nullptr, false);
+  coverRectX = 0;
+  coverRectY = metrics.homeTopPadding;
+  coverRectW = pageWidth;
+  coverRectH = metrics.homeCoverTileHeight;
+  coverRendered = false;
+  coverBufferStored = false;
+  static constexpr StrId kSimpleLabels[] = {StrId::STR_LIBRARY, StrId::STR_CONTINUE_READING, StrId::STR_FILE_TRANSFER,
+                                            StrId::STR_SETTINGS_TITLE};
+  static constexpr UIIcon kSimpleIcons[] = {Library, Recent, Transfer, Settings};
+  GUI.drawRecentBookCover(renderer, Rect{0, metrics.homeTopPadding, pageWidth, metrics.homeCoverTileHeight},
+                          recentBooks, selectorIndex, coverRendered, coverBufferStored, false,
+                          std::bind(&HomeActivity::storeCoverBuffer, this));
+  GUI.drawHomeMenu(
+      renderer, Rect{0, pageHeight - 104, pageWidth, 104}, 4, -1,
+      [](int index) { return std::string(I18N.get(kSimpleLabels[index])); },
+      [](int index) { return kSimpleIcons[index]; });
+  renderer.displayBuffer();
+  if (!firstRenderDone) {
+    firstRenderDone = true;
+    requestUpdate();
+  } else if (!recentsLoaded && !recentsLoading) {
+    recentsLoading = true;
+    loadRecentCovers(metrics.homeCoverHeight);
+  }
+}
+
 void HomeActivity::render(RenderLock&&) {
   static_assert(canRenderCarouselMenuOnly(true, true, CarouselUpdateScope::MenuOnly));
   static_assert(!canRenderCarouselMenuOnly(false, true, CarouselUpdateScope::MenuOnly));
@@ -746,6 +851,11 @@ void HomeActivity::render(RenderLock&&) {
         [&menuItems](int index) { return std::string(menuItems[index]); },
         [&menuIcons](int index) { return menuIcons[index]; });
   };
+
+  if (isSimpleHomeTheme()) {
+    renderSimpleHome();
+    return;
+  }
 
   // A cover snapshot from the other output polarity holds the other byte form (night mode keeps images pre-inverted so
   // they stay positive): pasting it back after a theme switch showed the cover as a negative. Redraw it instead.

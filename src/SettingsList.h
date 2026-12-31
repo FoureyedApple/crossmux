@@ -343,13 +343,53 @@ inline SettingInfo buildDoublePowerButtonSetting() {
       CrossPointSettings::SHORT_PWRBTN_COUNT);
 }
 
+// Theme labels in UI_THEME order, minus Cover Grid on boards without PSRAM.
 inline std::vector<StrId> homeThemeValues() {
   static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC,       StrId::STR_THEME_LYRA,
                                      StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
                                      StrId::STR_THEME_LYRA_CAROUSEL, StrId::STR_THEME_INX,
-                                     StrId::STR_THEME_COVER_GRID};
-  const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 1;
-  return {VALUES, VALUES + count};
+                                     StrId::STR_THEME_COVER_GRID,    StrId::STR_THEME_SIMPLE_HOME};
+  std::vector<StrId> values;
+  values.reserve(std::size(VALUES));
+  for (const StrId value : VALUES) {
+    if (value == StrId::STR_THEME_COVER_GRID && !UITheme::supportsCoverGrid()) continue;
+    values.push_back(value);
+  }
+  return values;
+}
+
+inline SettingInfo buildHomeThemeSetting() {
+  // Rows skip Cover Grid on boards without PSRAM, so row index != stored
+  // UI_THEME value there; the getter/setter own that mapping (Simple Home
+  // is row 6 but value 7 on such boards).
+  static constexpr uint8_t kThemeValues[] = {CrossPointSettings::CLASSIC,       CrossPointSettings::LYRA,
+                                             CrossPointSettings::LYRA_3_COVERS, CrossPointSettings::ROUNDEDRAFF,
+                                             CrossPointSettings::LYRA_CAROUSEL, CrossPointSettings::INX,
+                                             CrossPointSettings::COVER_GRID,    CrossPointSettings::SIMPLE_HOME};
+  const bool coverGrid = UITheme::supportsCoverGrid();
+  return SettingInfo::DynamicEnum(
+      StrId::STR_UI_THEME, homeThemeValues(),
+      [coverGrid]() -> uint8_t {
+        uint8_t row = 0;
+        for (const uint8_t value : kThemeValues) {
+          if (value == CrossPointSettings::COVER_GRID && !coverGrid) continue;
+          if (value == SETTINGS.uiTheme) return row;
+          ++row;
+        }
+        return 0;
+      },
+      [coverGrid](uint8_t row) {
+        for (const uint8_t value : kThemeValues) {
+          if (value == CrossPointSettings::COVER_GRID && !coverGrid) continue;
+          if (row == 0) {
+            SETTINGS.uiTheme = value;
+            return;
+          }
+          --row;
+        }
+      },
+      "uiTheme", StrId::STR_CAT_DISPLAY, &CrossPointSettings::uiTheme,
+      static_cast<uint8_t>(CrossPointSettings::SIMPLE_HOME + 1));
 }
 
 // Shared settings list used by both the device settings UI and the web settings API.
