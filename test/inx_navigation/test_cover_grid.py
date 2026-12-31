@@ -39,12 +39,14 @@ struct ThemeMetrics {};
 struct BaseTheme {virtual ~BaseTheme()=default;};
 struct LyraTheme:BaseTheme{}; struct RoundedRaffTheme:BaseTheme{};
 struct Lyra3CoversTheme:BaseTheme{}; struct LyraCarouselTheme:BaseTheme{}; struct InxTheme:BaseTheme{};
+struct SimpleHomeTheme:BaseTheme{};
 namespace BaseMetrics {const ThemeMetrics values{};}
 namespace LyraMetrics {const ThemeMetrics values{};}
 namespace RoundedRaffMetrics {const ThemeMetrics values{};}
 namespace Lyra3CoversMetrics {const ThemeMetrics values{};}
 namespace LyraCarouselMetrics {const ThemeMetrics values{};}
 namespace InxMetrics {const ThemeMetrics values{};}
+namespace SimpleHomeMetrics {const ThemeMetrics values{};}
 template<class T> std::unique_ptr<T> makeUniqueNoThrow(){return oom?nullptr:std::make_unique<T>();}
 struct Font {const int* data; Font(const int* p=nullptr):data(p){} }; using EpdFont=Font;
 const int ubuntu_10_regular=1, ubuntu_10_bold=2, ubuntu_12_regular=3, ubuntu_12_bold=4;
@@ -68,8 +70,9 @@ struct UITheme {
 @METHODS@
 @LABELS@
 int main(){
- static_assert(CrossPointSettings::LYRA_CAROUSEL==4 && CrossPointSettings::INX==5 && CrossPointSettings::COVER_GRID==6);
- for(bool available:{false,true}) for(int saved=0;saved<=6;++saved){
+ static_assert(CrossPointSettings::LYRA_CAROUSEL==4 && CrossPointSettings::INX==5 && CrossPointSettings::COVER_GRID==6
+               && CrossPointSettings::SIMPLE_HOME==7);
+ for(bool available:{false,true}) for(int saved=0;saved<=7;++saved){
   psram=available; SETTINGS.uiTheme=saved; UITheme theme;
   GfxRenderer renderer;
   theme.reload(renderer);
@@ -83,9 +86,10 @@ int main(){
   assert(SETTINGS.uiTheme==saved);
   assert(theme.currentType==(saved==6&&!psram?1:saved));
   assert(UITheme::hasCoverGridHome()==(saved==6&&psram));
-  const auto values=homeThemeValues(); assert(values.size()==(psram?7:6));
+  const auto values=homeThemeValues(); assert(values.size()==(psram?8:7));
   assert(values[4]==StrId::STR_THEME_LYRA_CAROUSEL && values[5]==StrId::STR_THEME_INX);
   if(psram) assert(values[6]==StrId::STR_THEME_COVER_GRID);
+  assert(values.back()==StrId::STR_THEME_SIMPLE_HOME);
  }
  oom=true; SETTINGS.uiTheme=5; UITheme theme; GfxRenderer renderer; theme.reload(renderer);
  assert(theme.currentTheme==&theme.fallbackTheme && theme.currentType==CrossPointSettings::CLASSIC);

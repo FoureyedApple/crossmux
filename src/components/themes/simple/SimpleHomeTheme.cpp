@@ -59,10 +59,9 @@ void drawCentered(const GfxRenderer& renderer, int fontId, int y, const std::str
 }
 }  // namespace
 
-void SimpleHomeTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
-                                          const std::vector<RecentBook>& recentBooks, int selectorIndex,
-                                          bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
-                                          std::function<bool()> storeCoverBuffer) const {
+void SimpleHomeTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
+                                          int selectorIndex, bool& coverRendered, bool& coverBufferStored,
+                                          bool& bufferRestored, std::function<bool()> storeCoverBuffer) const {
   (void)bufferRestored;
   (void)storeCoverBuffer;
   coverBufferStored = false;

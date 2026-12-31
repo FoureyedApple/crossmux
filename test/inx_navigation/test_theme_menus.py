@@ -43,7 +43,8 @@ def settings_metadata(ref=None):
     # Extract descriptor metadata, then run each production grouping method below.
     declaration = read('src/SettingsList.h', ref)
     entries = method(read('src/SettingsList.cpp', ref), 'forEachBaseSetting')
-    for helper in ('buildLongPressMenuSetting', 'buildShortPowerButtonSetting', 'buildDoublePowerButtonSetting'):
+    for helper in ('buildLongPressMenuSetting', 'buildShortPowerButtonSetting', 'buildDoublePowerButtonSetting',
+                   'buildHomeThemeSetting'):
         if f'emit({helper}())' in entries:
             entries = entries.replace(f'emit({helper}())', method(declaration, helper))
     result = []
@@ -180,9 +181,11 @@ struct ReferenceSettingsActivity {
     code += local_group + '\n' + current + '\n' + upstream_code + '\n' + theme_values
     code += r'''
 int main() {
- grid=true;const auto themes=homeThemeValues();assert(themes.size()==7);
- grid=false;const auto compact=homeThemeValues();assert(compact.size()==6);
- assert(std::equal(compact.begin(),compact.end(),themes.begin()));grid=true;
+ grid=true;const auto themes=homeThemeValues();assert(themes.size()==8);
+ grid=false;const auto compact=homeThemeValues();assert(compact.size()==7);
+ assert(std::equal(compact.begin(),compact.end()-1,themes.begin()));
+ assert(compact.back()==StrId::STR_THEME_SIMPLE_HOME && themes[6]==StrId::STR_THEME_COVER_GRID
+        && themes.back()==StrId::STR_THEME_SIMPLE_HOME);grid=true;
  for (int flags=0; flags<128; ++flags) {
   touch=flags&1; pro=flags&2; classic=flags&4; dictionary=flags&16;
   rtc=flags&32;home=flags&64;

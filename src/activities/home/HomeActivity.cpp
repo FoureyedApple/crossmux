@@ -354,11 +354,10 @@ void HomeActivity::onEnter() {
   const auto base = static_cast<int>(recentBooks.size());
   const bool isCarousel =
       static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA_CAROUSEL;
-  selectorIndex = isSimpleHomeTheme()
-                      ? 0
-                      : (initialMenuItem == HomeMenuItem::NONE
-                             ? 0
-                             : base + menuItemToIndex(initialMenuItem, hasPlugins, isCarousel));
+  selectorIndex = isSimpleHomeTheme() ? 0
+                                      : (initialMenuItem == HomeMenuItem::NONE
+                                             ? 0
+                                             : base + menuItemToIndex(initialMenuItem, hasPlugins, isCarousel));
   lastCarouselBookIndex = 0;
 
   // Trigger first update
@@ -486,8 +485,8 @@ void HomeActivity::loop() {
           break;
         case 1:
           if (!recentBooks.empty()) {
-            onRecentBookSelected(recentBooks[std::clamp(selectorIndex, 0, static_cast<int>(recentBooks.size()) - 1)]
-                                     .path);
+            onRecentBookSelected(
+                recentBooks[std::clamp(selectorIndex, 0, static_cast<int>(recentBooks.size()) - 1)].path);
           } else {
             onLibraryOpen();
           }
@@ -770,6 +769,39 @@ void HomeActivity::loop() {
   }
 }
 
+void HomeActivity::renderSimpleHome() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto pageWidth = renderer.getScreenWidth();
+  const auto pageHeight = renderer.getScreenHeight();
+  renderer.clearScreen();
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding}, nullptr,
+                 nullptr, false);
+  coverRectX = 0;
+  coverRectY = metrics.homeTopPadding;
+  coverRectW = pageWidth;
+  coverRectH = metrics.homeCoverTileHeight;
+  coverRendered = false;
+  coverBufferStored = false;
+  static constexpr StrId kSimpleLabels[] = {StrId::STR_LIBRARY, StrId::STR_CONTINUE_READING, StrId::STR_FILE_TRANSFER,
+                                            StrId::STR_SETTINGS_TITLE};
+  static constexpr UIIcon kSimpleIcons[] = {Library, Recent, Transfer, Settings};
+  GUI.drawRecentBookCover(renderer, Rect{0, metrics.homeTopPadding, pageWidth, metrics.homeCoverTileHeight},
+                          recentBooks, selectorIndex, coverRendered, coverBufferStored, false,
+                          std::bind(&HomeActivity::storeCoverBuffer, this));
+  GUI.drawHomeMenu(
+      renderer, Rect{0, pageHeight - 104, pageWidth, 104}, 4, -1,
+      [](int index) { return std::string(I18N.get(kSimpleLabels[index])); },
+      [](int index) { return kSimpleIcons[index]; });
+  renderer.displayBuffer();
+  if (!firstRenderDone) {
+    firstRenderDone = true;
+    requestUpdate();
+  } else if (!recentsLoaded && !recentsLoading) {
+    recentsLoading = true;
+    loadRecentCovers(metrics.homeCoverHeight);
+  }
+}
+
 void HomeActivity::render(RenderLock&&) {
   static_assert(canRenderCarouselMenuOnly(true, true, CarouselUpdateScope::MenuOnly));
   static_assert(!canRenderCarouselMenuOnly(false, true, CarouselUpdateScope::MenuOnly));
@@ -820,43 +852,17 @@ void HomeActivity::render(RenderLock&&) {
         [&menuIcons](int index) { return menuIcons[index]; });
   };
 
+  if (isSimpleHomeTheme()) {
+    renderSimpleHome();
+    return;
+  }
+
   // A cover snapshot from the other output polarity holds the other byte form (night mode keeps images pre-inverted so
   // they stay positive): pasting it back after a theme switch showed the cover as a negative. Redraw it instead.
   if (coverBufferStored && coverBufferInverted != renderer.isInverted()) {
     freeCoverBuffer();
     coverRendered = false;
     requestCarouselUpdate(CarouselUpdateScope::Full);
-  }
-
-  if (isSimpleHomeTheme()) {
-    renderer.clearScreen();
-    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding},
-                   nullptr, nullptr, false);
-    coverRectX = 0;
-    coverRectY = metrics.homeTopPadding;
-    coverRectW = pageWidth;
-    coverRectH = metrics.homeCoverTileHeight;
-    coverRendered = false;
-    coverBufferStored = false;
-    static constexpr StrId kSimpleLabels[] = {StrId::STR_LIBRARY, StrId::STR_CONTINUE_READING,
-                                              StrId::STR_FILE_TRANSFER, StrId::STR_SETTINGS_TITLE};
-    static constexpr UIIcon kSimpleIcons[] = {Library, Recent, Transfer, Settings};
-    GUI.drawRecentBookCover(renderer, Rect{0, metrics.homeTopPadding, pageWidth, metrics.homeCoverTileHeight},
-                            recentBooks, selectorIndex, coverRendered, coverBufferStored, false,
-                            std::bind(&HomeActivity::storeCoverBuffer, this));
-    GUI.drawHomeMenu(
-        renderer, Rect{0, pageHeight - 104, pageWidth, 104}, 4, -1,
-        [](int index) { return std::string(I18N.get(kSimpleLabels[index])); },
-        [](int index) { return kSimpleIcons[index]; });
-    renderer.displayBuffer();
-    if (!firstRenderDone) {
-      firstRenderDone = true;
-      requestUpdate();
-    } else if (!recentsLoaded && !recentsLoading) {
-      recentsLoading = true;
-      loadRecentCovers(metrics.homeCoverHeight);
-    }
-    return;
   }
 
   const CarouselUpdateScope updateScope = carouselUpdateScope.exchange(CarouselUpdateScope::None);
